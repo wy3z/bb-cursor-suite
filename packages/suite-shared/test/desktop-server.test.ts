@@ -11,7 +11,11 @@ const APP_HEADERS: Record<string, string> = {
   "content-type": "application/json",
 };
 
-function setup(options: { phase?: string; provider?: string; leaseMs?: number; maxHoldMs?: number; pauseFails?: boolean; paused?: boolean; threadStatus?: string } = {}) {
+type ListedThread = { id: string; runtime: { displayStatus: string } };
+
+function setup(
+  options: { phase?: string; provider?: string; leaseMs?: number; maxHoldMs?: number; pauseFails?: boolean; paused?: boolean; threadStatus?: string; threads?: ListedThread[] } = {},
+) {
   const calls: string[] = [];
   const activity: string[] = [];
   const sent: unknown[] = [];
@@ -62,13 +66,15 @@ function setup(options: { phase?: string; provider?: string; leaseMs?: number; m
           if (threadId === "thr_missing") throw new Error("not found");
           return { environmentId: threadId === "thr_local" ? null : "env_1", runtime: { displayStatus: options.threadStatus ?? "active" } };
         },
-        list: async ({ hostId }: { hostId: string }) => {
+        list: async ({ hostId, limit, offset = 0 }: { hostId: string; limit?: number; offset?: number }) => {
+          if (limit === undefined || !Number.isInteger(limit) || limit < 1 || limit > 500) throw new Error(`threads.list needs a limit of 1 to 500, got ${limit}`);
           listed.push(hostId);
-          return [
+          const threads = options.threads ?? [
             { id: "thr_1", runtime: { displayStatus: options.threadStatus ?? "active" } },
             { id: "thr_2", runtime: { displayStatus: "active" } },
             { id: "thr_3", runtime: { displayStatus: "idle" } },
           ];
+          return threads.slice(offset, offset + limit);
         },
         send: async (args: unknown) => {
           sent.push(args);
@@ -323,6 +329,26 @@ describe("registerDesktopProvider", () => {
     await unpaused.control("release");
     await settle();
     expect(unpaused.sent).toEqual([]);
+  });
+
+  it("tells running agents past the first 200 and 500 threads on the machine, each once", async () => {
+    const idle = (index: number): ListedThread => ({ id: `thr_idle_${index}`, runtime: { displayStatus: "idle" } });
+    const threads = Array.from({ length: 1200 }, (_, index) => idle(index));
+    threads[250] = { id: "thr_past_200", runtime: { displayStatus: "active" } };
+    threads[499] = { id: "thr_straddle", runtime: { displayStatus: "active" } };
+    threads[500] = { id: "thr_straddle", runtime: { displayStatus: "active" } };
+    threads[1100] = { id: "thr_past_500", runtime: { displayStatus: "active" } };
+    const t = setup({ threads });
+    await t.control("take");
+    await t.control("release");
+    await settle();
+    await settle();
+    const note = { mode: "steer", input: [{ type: "text", text: AGENT_NOTE, mentions: [], visibility: "agent-only" }] };
+    expect(t.sent).toEqual([
+      { threadId: "thr_past_200", ...note },
+      { threadId: "thr_straddle", ...note },
+      { threadId: "thr_past_500", ...note },
+    ]);
   });
 
   it("lets another window take over control", async () => {

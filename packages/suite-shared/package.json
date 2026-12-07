@@ -29,6 +29,7 @@
     "./testing/sandbox-fakes": "./test/sandbox-fakes.ts",
     "./menu-keyboard": "./src/menu-keyboard.ts",
     "./thread-tabs": "./src/thread-tabs.ts",
+    "./bb-list": "./src/bb-list.ts",
     "./tokens.css": "./tokens.css",
     "./project-icon.css": "./project-icon.css",
     "./settings.css": "./src/settings.css"

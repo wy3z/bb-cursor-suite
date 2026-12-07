@@ -1,5 +1,6 @@
 import type { BbPluginApi, PluginBbSdk } from "@get-bb/plugin-sdk";
 import type { z } from "zod";
+import { listAllPages } from "./bb-list";
 import {
   AGENT_CONTROL,
   DESKTOP_LEASE_MS,
@@ -152,15 +153,15 @@ export function registerDesktopProvider(bb: DesktopPluginApi, vendor: DesktopVen
 
   async function tellAgents(lease: Lease): Promise<void> {
     if (!lease.agentPaused) return;
-    let running: string[];
+    let running: Set<string>;
     try {
-      const threads = await bb.sdk.threads.list({ hostId: lease.host.hostId, archived: false });
-      running = threads.filter((thread) => thread.runtime.displayStatus === "active").map((thread) => thread.id);
+      const threads = await listAllPages(({ limit, offset }) => bb.sdk.threads.list({ hostId: lease.host.hostId, archived: false, limit, offset }));
+      running = new Set(threads.filter((thread) => thread.runtime.displayStatus === "active").map((thread) => thread.id));
     } catch {
       return;
     }
     await Promise.all(
-      running.map((threadId) =>
+      [...running].map((threadId) =>
         bb.sdk.threads
           .send({ threadId, mode: "steer", input: [{ type: "text", text: AGENT_NOTE, mentions: [], visibility: "agent-only" }] })
           .catch(() => undefined),
