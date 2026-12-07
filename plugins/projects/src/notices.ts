@@ -267,7 +267,8 @@ export function createNotices(
     let frontier = [...new Set(threadIds)].filter((threadId) => known(threadId) === undefined);
     for (let depth = 0; depth < FAMILY_DEPTH && frontier.length; depth++) {
       for (let index = 0; index < frontier.length; index += LEVELS_BATCH) {
-        const threads = await bb.sdk.threads.list({ threadIds: frontier.slice(index, index + LEVELS_BATCH), includeHidden: true });
+        const batch = frontier.slice(index, index + LEVELS_BATCH);
+        const threads = await bb.sdk.threads.list({ threadIds: batch, includeHidden: true, limit: batch.length });
         for (const thread of threads) parentOf.set(thread.id, thread.parentThreadId ?? null);
       }
       const parents = [...parentOf.values()].filter((parent): parent is string => parent !== null && parent !== leadId && !parentOf.has(parent));
@@ -402,7 +403,7 @@ export function createNotices(
 
   async function leadIsAsking(threadId: string): Promise<boolean> {
     try {
-      const [thread] = await bb.sdk.threads.list({ threadIds: [threadId], includeHidden: true });
+      const [thread] = await bb.sdk.threads.list({ threadIds: [threadId], includeHidden: true, limit: 1 });
       return thread?.hasPendingInteraction === true;
     } catch {
       return false;

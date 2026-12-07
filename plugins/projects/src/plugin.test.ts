@@ -270,6 +270,17 @@ describe("outer loop reliability", () => {
     ]);
   });
 
+  it("following PRs finds a pull request on a worker past the lead's first 500 children", async () => {
+    const fake = boot();
+    fake.addThread("thr_a");
+    for (let index = 0; index < 600; index++) fake.addThread(`thr_a_worker_${index}`, { parentThreadId: "thr_a" });
+    fake.linked.set("thr_a_worker_550", ["https://github.com/o/r/pull/9"]);
+    await fake.run(["lead", "ABC", "--thread", "thr_a"]);
+    await fake.run(["loop", "ABC", "--follow-prs", "on"]);
+    await runService(fake, "outer-loop");
+    expect(fake.subscribed).toEqual([{ threadId: "thr_a", urls: ["https://github.com/o/r/pull/9"] }]);
+  });
+
   it("skips following PRs quietly while Pull Requests is missing and picks up once it is back", async () => {
     const start = new Date(2026, 10, 10, 10);
     setSystemTime(start);

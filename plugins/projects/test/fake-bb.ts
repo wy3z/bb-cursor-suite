@@ -199,15 +199,20 @@ export function fakeBb(opts: { dbPath?: string; kv?: Map<string, unknown>; setti
       },
       projects: { list: async () => [] },
       threads: {
-        list: async (args: { threadIds?: string[]; parentThreadId?: string }) => {
+        list: async (args: { threadIds?: string[]; parentThreadId?: string; limit?: number; offset?: number }) => {
+          const { limit, offset = 0 } = args;
+          if (limit === undefined || !Number.isInteger(limit) || limit < 1 || limit > 500) throw new Error(`threads.list needs a limit of 1 to 500, got ${limit}`);
           if (faults.threadsList > 0) {
             faults.threadsList--;
             throw new Error("threads.list failed");
           }
           const all = [...threads.values()];
-          if (args.threadIds) return all.filter((thread) => args.threadIds!.includes(thread.id));
-          if (args.parentThreadId) return all.filter((thread) => thread.parentThreadId === args.parentThreadId);
-          return all;
+          const matching = args.threadIds
+            ? all.filter((thread) => args.threadIds!.includes(thread.id))
+            : args.parentThreadId
+              ? all.filter((thread) => thread.parentThreadId === args.parentThreadId)
+              : all;
+          return matching.slice(offset, offset + limit);
         },
         send: async ({ threadId, input }: { threadId: string; input: { text: string }[] }) => {
           if (faults.send > 0) {

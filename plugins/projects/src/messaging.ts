@@ -36,7 +36,7 @@ export function createMessaging(bb: BbPluginApi, deps: Deps) {
   const poke: { wake: (() => void) | null } = { wake: null };
 
   async function leadState(threadId: string): Promise<LeadState> {
-    const [thread] = await bb.sdk.threads.list({ threadIds: [threadId], includeHidden: true });
+    const [thread] = await bb.sdk.threads.list({ threadIds: [threadId], includeHidden: true, limit: 1 });
     if (!thread || (thread as { deletedAt?: number | null }).deletedAt) return "missing";
     if ((thread as { visibility?: string }).visibility === "hidden") return "hidden";
     return thread.archivedAt !== null && thread.archivedAt !== undefined ? "archived" : "ok";
