@@ -1,5 +1,6 @@
 import { z } from "zod";
 import type { BbPluginApi } from "@get-bb/plugin-sdk";
+import { listAllPages } from "@wy3z/bb-suite/bb-list";
 import { pluginAvailability } from "@wy3z/bb-suite/plugin-status";
 import { NOTES_MAX, type ProjectMeta, type ProjectNotes } from "./meta";
 import { sleep } from "./sleep";
@@ -70,7 +71,7 @@ export function createLoop(bb: BbPluginApi, deps: LoopDeps) {
   }
 
   async function leadStatus(threadId: string): Promise<LeadStatus> {
-    const [thread] = await bb.sdk.threads.list({ threadIds: [threadId], includeHidden: true });
+    const [thread] = await bb.sdk.threads.list({ threadIds: [threadId], includeHidden: true, limit: 1 });
     return leadStatusOf(thread);
   }
 
@@ -101,12 +102,15 @@ export function createLoop(bb: BbPluginApi, deps: LoopDeps) {
 
   async function family(rootId: string): Promise<string[]> {
     const found: string[] = [];
+    const seen = new Set([rootId]);
     let frontier = [rootId];
     for (let depth = 0; depth < FAMILY_DEPTH && frontier.length; depth++) {
       const next: string[] = [];
       for (const parentThreadId of frontier) {
-        const threads = await bb.sdk.threads.list({ parentThreadId, includeHidden: true });
+        const threads = await listAllPages(({ limit, offset }) => bb.sdk.threads.list({ parentThreadId, includeHidden: true, limit, offset }));
         for (const thread of threads) {
+          if (seen.has(thread.id)) continue;
+          seen.add(thread.id);
           found.push(thread.id);
           next.push(thread.id);
         }
