@@ -18,6 +18,7 @@ import {
   useEnvironmentProviders,
   useSdk,
 } from "@get-bb/plugin-sdk/app";
+import { listAllPages } from "@wy3z/bb-suite/bb-list";
 import { useMenuKeyboard } from "@wy3z/bb-suite/menu-keyboard";
 import {
   CLOUD_DESCRIPTION,
@@ -84,13 +85,13 @@ function usePickerData(projectId: string | null): PickerDataState {
       ]);
       const primaryHostId = config.primaryHostId ?? null;
       const environments = primaryHostId
-        ? await sdk.environments
-            .list({ projectId, environmentProviderId: WORKTREE_PROVIDER, hostId: primaryHostId, status: "ready", signal })
-            .catch(() => [])
+        ? await listAllPages(({ limit, offset }) =>
+            sdk.environments.list({ projectId, environmentProviderId: WORKTREE_PROVIDER, hostId: primaryHostId, status: "ready", limit, offset, signal }),
+          ).catch(() => [])
         : [];
       return {
         providers: providers as PickerProvider[],
-        worktrees: environments
+        worktrees: [...new Map(environments.map((environment) => [environment.id, environment])).values()]
           .filter((environment) => environment.lifecycle.phase === "active")
           .map((environment) => ({
             id: environment.id,

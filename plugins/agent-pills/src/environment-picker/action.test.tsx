@@ -57,7 +57,16 @@ async function settle() {
   for (let i = 0; i < 5; i += 1) await act(async () => new Promise((resolve) => setTimeout(resolve, 0)));
 }
 
-function render(hosts: ReturnType<typeof host>[]) {
+const worktree = (index: number, updatedAt: number) => ({
+  id: `env_${index}`,
+  name: `wt-${index}`,
+  branchName: `branch-${index}`,
+  path: `/work/wt-${index}`,
+  updatedAt,
+  lifecycle: { phase: "active" },
+});
+
+function render(hosts: ReturnType<typeof host>[], environments: ReturnType<typeof worktree>[] = []) {
   const actions = mountFooter();
   const slot = renderSlot(
     { component: EnvironmentPickerAction },
@@ -72,7 +81,13 @@ function render(hosts: ReturnType<typeof host>[]) {
       },
       environmentProviders: { status: "ready", providers: providers.map((entry) => ({ ...entry, pluginId: "test" })) },
       sdk: {
-        environments: { listProviders: async () => providers as never, list: async () => [] },
+        environments: {
+          listProviders: async () => providers as never,
+          list: async ({ limit, offset = 0 }: { limit?: number; offset?: number }) => {
+            if (limit === undefined || !Number.isInteger(limit) || limit < 1 || limit > 500) throw new Error(`environments.list needs a limit of 1 to 500, got ${limit}`);
+            return environments.slice(offset, offset + limit) as never;
+          },
+        },
         system: { config: async () => ({ primaryHostId: "host_local" }) as never },
         hosts: { list: async () => hosts as never },
       },
@@ -118,6 +133,23 @@ describe("EnvironmentPickerAction", () => {
     expect(document.getElementById("bb-env")?.hasAttribute(REPLACED_ATTRIBUTE)).toBe(false);
     expect(document.querySelector(`[${SLOT_ATTRIBUTE}]`)).toBeNull();
     expect(document.querySelector("#actions .bb-agent-pills-env__trigger")).not.toBeNull();
+  });
+
+  it("offers the newest worktree even when the project has more than 500 ready ones", async () => {
+    const environments = Array.from({ length: 600 }, (_, index) => worktree(index, 1_000 + index));
+    environments[550] = worktree(550, 1_000_000);
+    render([host("host_local")], environments);
+    await settle();
+    const trigger = document.querySelector<HTMLButtonElement>(`[${SLOT_ATTRIBUTE}] .bb-agent-pills-env__trigger`);
+    await act(async () => fireEvent.click(trigger!));
+    await settle();
+    const rows = () => [...document.querySelectorAll<HTMLButtonElement>('[role="menu"] [role^="menuitem"]')];
+    const more = rows().find((row) => row.textContent?.trim() === "Worktree...");
+    await act(async () => fireEvent.click(more!));
+    await settle();
+    const labels = rows().map((row) => row.textContent?.trim());
+    expect(labels).toContain("wt-550");
+    expect(labels).toContain("wt-599");
   });
 
   it("counts only connected machines", async () => {
